@@ -1,0 +1,52 @@
+== 1. health gate
+Health: OK
+  canary canary.must_fail: fail
+  canary canary.must_error: error
+  canary canary.no_expectations: inconclusive
+  canary canary.must_pass: pass
+== 2. baseline run
+Run 20261225T163614-687ba3 (baseline): {'pass': 32, 'fail': 0, 'error': 0, 'timeout': 0, 'inconclusive': 0, 'total': 32}
+Verdict: PASSED
+== 3. mutation testing
+Baseline run 20261225T163617-4aa61d; pre-existing failures: none
+  killed   stock_check_off_by_one: by unit.cart.stock_limit
+  killed   negative_quantity_accepted: by unit.cart.quantity_bounds
+  killed   discount_rounds_down: by e2e.storefront.journey, integration.checkout.full_purchase, property.pricing.oracle, unit.pricing.half_up_rounding
+  killed   coupon_expiry_inverted: by unit.coupon.expiry
+  killed   login_accepts_any_password: by unit.login.credentials
+  killed   plaintext_password_storage: by e2e.storefront.journey, fuzz.untrusted_inputs, integration.catalogue.reflects_sales, integration.checkout.empty_cart, integration.checkout.flaky_gateway, integration.checkout.full_purchase, integration.checkout.payment_declined, integration.checkout.payment_failure_atomic, integration.checkout.stock_changed, integration.checkout.transient_retry, property.pricing.oracle, stress.sequential_load, unit.cart.quantity_bounds, unit.cart.remove_rules, unit.cart.stock_limit, unit.coupon.expiry, unit.login.credentials, unit.pricing.half_up_rounding, unit.pricing.vat, unit.register.password_not_plaintext, unit.session.logout_invalidates
+  killed   username_not_validated: by unit.register.username_boundaries
+  killed   checkout_stock_not_committed: by integration.catalogue.reflects_sales, integration.checkout.flaky_gateway, integration.checkout.full_purchase, integration.checkout.stock_changed, integration.checkout.transient_retry, sim.advanced, sim.edge_case, sim.inexperienced, sim.normal, sim.stress, stress.sequential_load
+  killed   vat_dropped: by e2e.storefront.journey, integration.checkout.full_purchase, property.pricing.oracle, unit.pricing.half_up_rounding, unit.pricing.vat
+  killed   declined_payment_still_orders: by integration.checkout.payment_declined
+  killed   remove_crashes_on_non_string: by unit.cart.remove_rules
+  killed   checkout_skips_stock_recheck: by integration.checkout.stock_changed, sim.stress
+Mutation score: 100.0% (12/12 killed)
+== 4. repair verification for every defect
+stock_check_off_by_one: reproduced by unit.cart.stock_limit -> fix VERIFIED
+  patch: reports/repairs/stock_check_off_by_one.patch
+negative_quantity_accepted: reproduced by unit.cart.quantity_bounds -> fix VERIFIED
+  patch: reports/repairs/negative_quantity_accepted.patch
+discount_rounds_down: reproduced by e2e.storefront.journey, integration.checkout.full_purchase, property.pricing.oracle, unit.pricing.half_up_rounding -> fix VERIFIED
+  patch: reports/repairs/discount_rounds_down.patch
+coupon_expiry_inverted: reproduced by unit.coupon.expiry -> fix VERIFIED
+  patch: reports/repairs/coupon_expiry_inverted.patch
+login_accepts_any_password: reproduced by unit.login.credentials -> fix VERIFIED
+  patch: reports/repairs/login_accepts_any_password.patch
+plaintext_password_storage: reproduced by e2e.storefront.journey, fuzz.untrusted_inputs, integration.catalogue.reflects_sales, integration.checkout.empty_cart, integration.checkout.flaky_gateway, integration.checkout.full_purchase, integration.checkout.payment_declined, integration.checkout.payment_failure_atomic, integration.checkout.stock_changed, integration.checkout.transient_retry, property.pricing.oracle, stress.sequential_load, unit.cart.quantity_bounds, unit.cart.remove_rules, unit.cart.stock_limit, unit.coupon.expiry, unit.login.credentials, unit.pricing.half_up_rounding, unit.pricing.vat, unit.register.password_not_plaintext, unit.session.logout_invalidates -> fix VERIFIED
+  patch: reports/repairs/plaintext_password_storage.patch
+username_not_validated: reproduced by unit.register.username_boundaries -> fix VERIFIED
+  patch: reports/repairs/username_not_validated.patch
+checkout_stock_not_committed: reproduced by integration.catalogue.reflects_sales, integration.checkout.flaky_gateway, integration.checkout.full_purchase, integration.checkout.stock_changed, integration.checkout.transient_retry, sim.advanced, sim.edge_case, sim.inexperienced, sim.normal, sim.stress, stress.sequential_load -> fix VERIFIED
+  patch: reports/repairs/checkout_stock_not_committed.patch
+vat_dropped: reproduced by e2e.storefront.journey, integration.checkout.full_purchase, property.pricing.oracle, unit.pricing.half_up_rounding, unit.pricing.vat -> fix VERIFIED
+  patch: reports/repairs/vat_dropped.patch
+declined_payment_still_orders: reproduced by integration.checkout.payment_declined -> fix VERIFIED
+  patch: reports/repairs/declined_payment_still_orders.patch
+remove_crashes_on_non_string: reproduced by unit.cart.remove_rules -> fix VERIFIED
+  patch: reports/repairs/remove_crashes_on_non_string.patch
+checkout_skips_stock_recheck: reproduced by integration.checkout.stock_changed, sim.stress -> fix VERIFIED
+  patch: reports/repairs/checkout_skips_stock_recheck.patch
+== 5. reports
+report written to /home/user/IDK-WHAT-THIS-IS-FOR/reports/latest.md
+dashboard written to /home/user/IDK-WHAT-THIS-IS-FOR/reports/dashboard.html

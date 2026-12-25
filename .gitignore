@@ -1,0 +1,6 @@
+# Laboratory state: results database, checkpoints, perf baselines (generated, local)
+.labsandbox/
+# Generated reports, dashboards and repair patches (regenerate with `labsandbox cycle`)
+reports/
+__pycache__/
+*.pyc
