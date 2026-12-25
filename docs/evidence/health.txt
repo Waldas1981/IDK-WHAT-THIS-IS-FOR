@@ -1,0 +1,5 @@
+Health: OK
+  canary canary.must_fail: fail
+  canary canary.must_error: error
+  canary canary.no_expectations: inconclusive
+  canary canary.must_pass: pass

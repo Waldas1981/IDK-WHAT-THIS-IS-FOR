@@ -1,0 +1,13 @@
+stock_check_off_by_one: repaired=True truth=alternative tried=20 28.6s | relational: if wanted >= product.stock + 1: | accepted edit (relational) at line 211: 'if wanted > product.stock + 1:' -> 'if wanted >= product.stock + 1:'
+negative_quantity_accepted: repaired=False truth=none tried=3000 282.3s |  | no candidate passed the full suite on both seeds; defect left open
+discount_rounds_down: repaired=True truth=restored tried=42 33.9s | rounding-mode: return int(value.quantize(Decimal(1), rounding=decimal.ROUND_HALF_UP)) | accepted edit (rounding-mode) at line 97: 'return int(value.quantize(Decimal(1), rounding=decimal.ROUND_FLOOR))' -> 'return int(value.quantize(Decimal(1), rounding=decimal.ROUND_HALF_UP))'
+coupon_expiry_inverted: repaired=True truth=alternative tried=6 32.4s | relational: if coupon.expires is not None and self.today() >= coupon.expires: | accepted edit (relational) at line 229: 'if coupon.expires is not None and self.today() < coupon.expires:' -> 'if coupon.expires is not None and self.today() >= coupon.expires:'
+login_accepts_any_password: repaired=False truth=none tried=2844 236.2s |  | no candidate passed the full suite on both seeds; defect left open
+plaintext_password_storage: repaired=False truth=none tried=3000 257.9s |  | no candidate passed the full suite on both seeds; defect left open
+username_not_validated: repaired=False truth=none tried=2100 175.8s |  | no candidate passed the full suite on both seeds; defect left open
+checkout_stock_not_committed: repaired=True truth=alternative tried=371 56.9s | variable-substitution: self._products[sku].stock -= qty  # BUG: stock never decremented | accepted edit (variable-substitution) at line 277: 'self._products[sku].stock -= 0  # BUG: stock never decremented' -> 'self._products[sku].stock -= qty  # BUG: stock never decremented'
+vat_dropped: repaired=False truth=none tried=3000 290.6s |  | no candidate passed the full suite on both seeds; defect left open
+declined_payment_still_orders: repaired=False truth=none tried=3000 315.9s |  | no candidate passed the full suite on both seeds; defect left open
+remove_crashes_on_non_string: repaired=False truth=none tried=3000 273.6s |  | no candidate passed the full suite on both seeds; defect left open
+checkout_skips_stock_recheck: repaired=True truth=alternative tried=6 27.5s | boolean: if qty > self._products[sku].stock or False: | accepted edit (boolean) at line 265: 'if qty > self._products[sku].stock and False:' -> 'if qty > self._products[sku].stock or False:'
+DONE
