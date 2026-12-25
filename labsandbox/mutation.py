@@ -45,7 +45,8 @@ class MutationReport:
 
 
 def run_mutation_testing(lab: Lab, *, run_seed: int = 0) -> MutationReport:
-    baseline = lab.runner.run_suite(lab.adapter.scenarios, lab.module, run_seed=run_seed, kind="baseline")
+    baseline = lab.runner.run_suite(lab.adapter.scenarios, lab.module, source=lab.source, run_seed=run_seed,
+                                    kind="baseline")
     baseline_failures = {r.scenario_id for r in baseline.failures()}
     outcomes: list[MutantOutcome] = []
     for op in lab.adapter.mutation_operators:
@@ -55,8 +56,8 @@ def run_mutation_testing(lab: Lab, *, run_seed: int = 0) -> MutationReport:
             outcomes.append(MutantOutcome(operator=op, applied=False, note=str(exc)))
             continue
         module = load_module_from_source(mutated, filename=f"<mutant {op.name}>")
-        summary = lab.runner.run_suite(lab.adapter.scenarios, module, run_seed=run_seed, mutant=op.name,
-                                       kind="mutation")
+        summary = lab.runner.run_suite(lab.adapter.scenarios, module, source=mutated, run_seed=run_seed,
+                                       mutant=op.name, kind="mutation")
         new_failures = sorted({r.scenario_id for r in summary.failures()} - baseline_failures)
         outcomes.append(MutantOutcome(operator=op, applied=True, killed=bool(new_failures),
                                       failing_scenarios=new_failures, run_id=summary.run_id))
@@ -68,4 +69,5 @@ def run_mutant_suite(lab: Lab, op: MutationOperator, *, run_seed: int = 0) -> Ru
     """Run the full suite against a single mutant (used by the repair workflow)."""
     mutated = apply_mutation(lab.source, op)
     module = load_module_from_source(mutated, filename=f"<mutant {op.name}>")
-    return lab.runner.run_suite(lab.adapter.scenarios, module, run_seed=run_seed, mutant=op.name, kind="mutation")
+    return lab.runner.run_suite(lab.adapter.scenarios, module, source=mutated, run_seed=run_seed,
+                                mutant=op.name, kind="mutation")

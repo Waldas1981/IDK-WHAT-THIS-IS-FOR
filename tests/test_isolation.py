@@ -57,5 +57,30 @@ class IsolationTests(unittest.TestCase):
         uncapped = _run(SHOP_SOURCE, scenario_id="fixture.allocate", memory_mb=2048)
         self.assertEqual(uncapped.status, "pass", uncapped.error_message)
 
+class IsolatedShopTests(unittest.TestCase):
+    """Regression: the isolated executor must work through the real mutation and baseline paths."""
+
+    @classmethod
+    def setUpClass(cls):
+        from labsandbox.adapters import load_adapter
+        cls.adapter = load_adapter("lab_suites.shop_project")  # sets adapter_module, as the CLI does
+        cls.iso = cls.adapter.build(isolation="subprocess")
+        cls.thr = cls.adapter.build()
+
+    def test_full_shop_baseline_matches_in_process(self):
+        iso = self.iso.runner.run_suite(self.adapter.scenarios, None, source=self.iso.source, persist=False)
+        thr = self.thr.runner.run_suite(self.adapter.scenarios, self.thr.module, source=self.thr.source,
+                                        persist=False)
+        self.assertEqual(iso.counts()["pass"], len(self.adapter.scenarios))
+        self.assertEqual({r.scenario_id: r.status for r in iso.results},
+                         {r.scenario_id: r.status for r in thr.results})
+
+    def test_mutation_path_works_when_isolated(self):
+        from labsandbox.mutation import run_mutant_suite
+        op = next(o for o in self.adapter.mutation_operators if o.name == "vat_dropped")
+        summary = run_mutant_suite(self.iso, op, run_seed=0)
+        self.assertTrue(summary.failures(), "vat_dropped must be detected through isolated execution")
+
+
 if __name__ == "__main__":
     unittest.main()

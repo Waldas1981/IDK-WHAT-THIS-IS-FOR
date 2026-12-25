@@ -88,7 +88,7 @@ def cmd_run(args) -> int:
             return 2
         # Filtered runs are recorded as "partial" so they never replace the full baseline.
         kind = "baseline" if args.scenario is None else "partial"
-        summary = lab.runner.run_suite(selected, lab.module, run_seed=args.seed, kind=kind)
+        summary = lab.runner.run_suite(selected, lab.module, source=lab.source, run_seed=args.seed, kind=kind)
         store.save_features([{"name": f.name, "description": f.description, "dependencies": list(f.dependencies),
                               "expected": f.expected, "scenarios": f.scenarios} for f in lab.registry.all()])
     _print_run(summary)
