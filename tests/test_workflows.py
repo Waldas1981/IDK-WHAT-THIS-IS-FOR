@@ -58,16 +58,27 @@ class DemoWorkflowTests(unittest.TestCase):
         diff = compare_with_passing(self.store, failing[0].result_id)
         self.assertTrue(diff)
 
-    def test_repair_is_verified_for_a_known_defect(self):
-        op = next(o for o in self.adapter.mutation_operators if o.name == "vat_dropped")
+    def test_repair_finds_and_verifies_a_reachable_defect(self):
+        # discount_rounds_down is within the generic edit vocabulary (rounding-mode tier).
+        # The search must be verified by the suite on two seeds and re-certified in isolation.
+        op = next(o for o in self.adapter.mutation_operators if o.name == "discount_rounds_down")
+        isolated = self.adapter.build(isolation="subprocess")
         with tempfile.TemporaryDirectory() as ws:
-            outcome = repair_mutant(self.lab, op, workspace=Path(ws), patch_dir=Path(ws) / "patches")
+            outcome = repair_mutant(self.lab, op, workspace=Path(ws), patch_dir=Path(ws) / "patches",
+                                    certify_lab=isolated)
             self.assertTrue(outcome.reproduced)
-            self.assertTrue(outcome.fix_verified, outcome.notes)
+            self.assertTrue(outcome.repaired, outcome.notes)
+            self.assertIn("isolated re-certification: passed", outcome.notes)
+            self.assertEqual(outcome.accepted.source, self.lab.source)  # restored exactly
             self.assertTrue(Path(outcome.patch_path).read_text().startswith("---"))
             self.assertTrue(Path(outcome.checkpoint_dir, "shop.broken.py").exists())
-        bugs = [b for b in self.store.bugs() if b["mutant"] == "vat_dropped"]
+        bugs = [b for b in self.store.bugs() if b["mutant"] == "discount_rounds_down"]
         self.assertTrue(bugs and all(b["status"] == "verified_fixed" for b in bugs))
+
+    def test_repair_api_does_not_receive_the_injected_operator(self):
+        import inspect
+        from labsandbox.repair import repair_source
+        self.assertNotIn("op", inspect.signature(repair_source).parameters)
 
     def test_mutation_score_is_complete_for_demo(self):
         report = run_mutation_testing(self.lab, run_seed=0)

@@ -83,6 +83,7 @@ class ScenarioResult:
     error_message: str | None = None
     trace: list[dict[str, Any]] = field(default_factory=list)
     result_id: int | None = None
+    covered_lines: list[int] = field(default_factory=list)  # application lines executed (coverage runs only)
 
     def __post_init__(self) -> None:
         if self.status not in STATUSES:
@@ -91,3 +92,17 @@ class ScenarioResult:
     @property
     def passed(self) -> bool:
         return self.status == "pass"
+
+    def to_dict(self) -> dict[str, Any]:
+        data = dict(self.__dict__)
+        data["features"] = list(self.features)
+        data["tags"] = list(self.tags)
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "ScenarioResult":
+        data = dict(data)
+        data["features"] = tuple(data["features"])
+        data["tags"] = tuple(data["tags"])
+        data.pop("result_id", None)
+        return cls(**data)

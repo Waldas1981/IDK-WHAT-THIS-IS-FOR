@@ -8,6 +8,7 @@ project that can be loaded from source and exposes a class of features.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,6 +36,7 @@ class ProjectAdapter:
     scenarios: tuple[Scenario, ...]
     feature_docs: Mapping[str, Mapping[str, object]] = field(default_factory=dict)
     mutation_operators: tuple[MutationOperator, ...] = ()
+    adapter_module: str = ""  # dotted import path, filled in by load_adapter
 
     def __post_init__(self) -> None:
         ids = [s.id for s in self.scenarios]
@@ -51,7 +53,8 @@ class ProjectAdapter:
             raise AdapterError(f"{self.name}: source file {self.source_path} not found")
         return path.read_text(encoding="utf-8")
 
-    def build(self, store: Store | None = None) -> "Lab":
+    def build(self, store: Store | None = None, *, isolation: str = "thread") -> "Lab":
+        """Wire the project into the laboratory. isolation is 'thread' or 'subprocess'."""
         source = self.read_source()
         module = load_module_from_source(source, filename=self.source_path)
         if not hasattr(module, self.app_class_name):
@@ -60,7 +63,14 @@ class ProjectAdapter:
         registry.discover_class(getattr(module, self.app_class_name), self.feature_docs)
         for scenario in self.scenarios:
             registry.link(scenario.id, scenario.features)
-        runner = Runner(registry=registry, app_class_name=self.app_class_name, project=self.name, store=store)
+        executor = None
+        if isolation == "subprocess":
+            from labsandbox.isolation import SubprocessExecutor
+            executor = SubprocessExecutor(self.adapter_module)
+        elif isolation != "thread":
+            raise AdapterError(f"unknown isolation mode {isolation!r}")
+        runner = Runner(registry=registry, app_class_name=self.app_class_name, project=self.name, store=store,
+                        executor=executor, coverage_file=self.source_path)
         return Lab(adapter=self, module=module, registry=registry, runner=runner, source=source)
 
 
@@ -88,4 +98,4 @@ def load_adapter(dotted_name: str) -> ProjectAdapter:
     project = getattr(module, "PROJECT", None)
     if not isinstance(project, ProjectAdapter):
         raise AdapterError(f"{dotted_name} must define PROJECT = ProjectAdapter(...)")
-    return project
+    return dataclasses.replace(project, adapter_module=dotted_name)

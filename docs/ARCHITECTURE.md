@@ -11,6 +11,8 @@ labsandbox/                 the laboratory (project-independent engine)
   triage.py       failure fingerprints, severity                         (no internal deps)
   store.py        SQLite results, bugs, features, perf samples           -> model, triage
   runner.py       seeded, time-limited execution, bug recording          -> model, observer, registry, store, triage
+  isolation.py   runs each scenario in a child process: hard kill on timeout, memory cap, crash-as-error
+  worker.py     child-process entry point for isolation.py (JSON request on stdin, result on stdout)
   selfcheck.py    canary scenarios with known outcomes                   -> model
   health.py       health gate                                            -> runner, registry, store, selfcheck
   simulation.py   virtual users, personalities, data-integrity invariants -> observer
@@ -50,9 +52,20 @@ Eight personalities (`normal`, `inexperienced`, `advanced`, `rapid`, `unpredicta
 
 ## 4. Repair workflow: what it does and does not do
 
-The workflow is: run the full suite on the defective code, record the bugs, write a checkpoint directory (original, broken and candidate sources), create the candidate by reversing the defect's mutation operator, then run the full suite on the candidate. The fix is verified only if the suite passes completely. A verified fix writes a unified-diff patch to `reports/repairs/`.
+The repair never receives the injected operator. Its inputs are the broken source text and the scenario suite.
 
-**Limitation, stated plainly:** the candidate fix is the known inverse of an operator the project registered. The workflow verifies known repairs and proves that the verification gate rejects unverified ones. It does not invent fixes for unknown defects. For an unknown defect it stops after reproduction and triage, and the failing scenarios are the input for a human or a stronger repair agent. The repository file is never overwritten; applying a patch is a deliberate step.
+1. **Reproduce**: run the full suite on the broken source with per-line coverage.
+2. **Localise**: Ochiai spectrum-based fault localisation over executed lines. Ties are broken by fewer executions in passing scenarios.
+3. **Search**: generic edit tiers, cheapest first across all ranked lines: relational, boolean, negation, literal flips, operand deletion, arithmetic, integer constants, rounding modes (tier 1); variable substitution from names in scope (tier 2); assignment-value and statement donors from nearby code (tier 3). Every candidate must compile.
+4. **Verify**: a candidate is accepted only if the full suite passes on the baseline seed and on a held-out seed. Rejected candidates usually stop after one scenario because scenarios that failed on the broken source run first.
+5. **Certify**: the accepted candidate is re-run through isolated child processes (`isolation.py`).
+6. **Checkpoint**: broken and repaired sources and a unified diff are written under `.labsandbox/checkpoints/` and `reports/repairs/`. The repository file is never overwritten.
+
+**Measured result** (`docs/evidence/repair-results.txt`, seed 0, budget 3000 candidates per defect, search and certification isolated):
+5 of 12 defects repaired. One repair restores the original source exactly (`discount_rounds_down`). The other four are alternative edits that pass the suite on two seeds: `stock_check_off_by_one` (`>=` instead of `>`, equivalent on integers), `coupon_expiry_inverted`, `checkout_stock_not_committed` (uses `qty` but keeps the stale comment), and `checkout_skips_stock_recheck` (`or` instead of `and`). Seven defects remain open. Their fixes need code that the edit vocabulary cannot express, such as inserting a clause (`negative_quantity_accepted`, `username_not_validated`, `remove_crashes_on_non_string`), inserting an expression (`login_accepts_any_password`, `plaintext_password_storage`, `vat_dropped`), or inserting a raise (`declined_payment_still_orders`).
+
+**Limitations:** an accepted repair is verified by the suite, not proven correct, and it can overfit the scenarios. The defects were written knowing the tests, so the search is evaluated on the same suite it optimises against. The score is not a measure of repair capability on unknown defects.
+
 
 ## 5. Scoring
 
@@ -74,7 +87,7 @@ No universal quality percentage is reported. The report states each figure with 
 | Test runner with seeds, timeouts, redaction | Implemented | Timeouts abandon the worker thread; Python cannot kill threads. |
 | Health and self-testing of the laboratory | Implemented | Canaries, wiring checks, DB integrity; 70 tests. |
 | Bug detection and triage | Implemented | Fingerprints, severity, bug database with reopen-on-regression. |
-| Repair workflow | Partial | Verifies known repairs only (section 4). |
+| Repair workflow | Partial | Generic edit search verified by the suite; 5 of 12 seeded defects repaired (section 4). |
 | Regression testing | Partial | Every run is a full regression of the registered suite. No selective regression or baseline diff of results across runs. |
 | Mutation testing | Implemented | 12 seeded defects. Attribution is broad: a defect that breaks login also fails scenarios that log in. |
 | Property-based and fuzz testing | Implemented (basic) | Seeded oracle property test and 300-input fuzz. No shrinking. |
@@ -102,6 +115,8 @@ No universal quality percentage is reported. The report states each figure with 
 - **Demo application**: an in-memory library with no network, database or UI. Its password hashing uses PBKDF2 with 20,000 iterations for test speed; production would need more.
 
 ## 8. Reproducing the evidence
+
+`docs/evidence/cycle-output.txt` predates the repair rewrite and is stale. The repair stage now runs isolated searches of up to 3000 candidates per defect, so a full `cycle` takes about an hour. `docs/evidence/repair-results.txt` is the current repair evidence.
 
 ```bash
 python3 -m unittest discover -s tests -t .   # 70 tests, about 55 s (includes a full mutation sweep)

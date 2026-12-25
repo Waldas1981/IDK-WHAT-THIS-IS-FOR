@@ -59,7 +59,7 @@ Recorded by `python3 -m labsandbox cycle` (see `docs/evidence/`):
 - Health gate: OK, all four canaries behaved as expected.
 - Baseline: 32 of 32 executions passed across 16 features (100% feature coverage).
 - Seeded defects: 12 of 12 detected by the suite.
-- Repairs: 12 of 12 candidate fixes verified; patches are written to `reports/repairs/`.
+- Repairs: 5 of 12 seeded defects repaired by a generic edit search verified by the full suite (one restores the original exactly, four are equivalent alternatives); 7 remain open. Patches are written to `reports/repairs/`. See `docs/ARCHITECTURE.md` section 4.
 - Laboratory self-tests: 70 unit and workflow tests pass.
 
 Limitations, including what is not implemented and what the repair step can and cannot do, are in

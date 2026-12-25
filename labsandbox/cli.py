@@ -135,20 +135,25 @@ def cmd_repair(args) -> int:
             targets = list(ops.values())
         workspace = REPO_ROOT / ".labsandbox" / "checkpoints"
         patches = REPORTS / "repairs"
+        # Search and certification both run in isolated child processes.
+        isolated = load_adapter(args.project).build(store, isolation="subprocess")
         exit_code = 0
         for op in targets:
-            outcome = repair_mutant(lab, op, workspace=workspace, patch_dir=patches, run_seed=args.seed)
+            outcome = repair_mutant(isolated, op, workspace=workspace, patch_dir=patches, run_seed=args.seed,
+                                    certify_lab=isolated)
             if not outcome.reproduced:
                 print(f"{op.name}: not reproduced ({'; '.join(outcome.notes)})")
                 exit_code = 1
                 continue
-            status = "VERIFIED" if outcome.fix_verified else "REJECTED"
-            print(f"{op.name}: reproduced by {', '.join(outcome.failing_scenarios)} -> fix {status}")
+            print(f"{op.name}: reproduced by {len(outcome.failing_scenarios)} scenario(s) -> "
+                  f"{'REPAIRED' if outcome.repaired else 'OPEN'}")
+            if outcome.accepted is not None:
+                print(f"  edit: {outcome.accepted.edit}: {outcome.accepted.after.strip()}")
             if outcome.patch_path:
                 print(f"  patch: {Path(outcome.patch_path).relative_to(REPO_ROOT)}")
             for note in outcome.notes:
                 print(f"  note: {note}")
-            if not outcome.fix_verified:
+            if not outcome.repaired:
                 exit_code = 1
     return exit_code
 
