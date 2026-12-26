@@ -98,7 +98,9 @@ def run_in_dir(work: Path, argv: list[str], *, timeout_s: float = 60.0,
             return CommandResult(tuple(argv), "error", None, "",
                                  "network=off requested but unprivileged network namespaces are unavailable; "
                                  "command not run", 0.0, ())
-        argv = ["unshare", "-rn", *argv]  # exec replaces unshare, so the timeout kills the command itself
+        # Fresh namespaces start with loopback DOWN, so bring it up. Local services still work;
+        # external networking stays unreachable. exec replaces sh, so the timeout kills the command itself.
+        argv = ["unshare", "-rn", "sh", "-c", 'ip link set lo up 2>/dev/null; exec "$@"', "sh", *argv]
     before = _snapshot(work)
     started = time.perf_counter()
     try:

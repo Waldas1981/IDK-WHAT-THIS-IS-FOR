@@ -156,3 +156,84 @@ PLANNED_PLATFORMS: tuple[str, ...] = (
     "Minecraft Bedrock add-ons", "Minecraft Spigot/Paper plugins", "Desktop (Electron, Qt, WinForms)",
     "C# / .NET", "Java (non-Minecraft)", "C++ (CMake)", "React / web apps", "REST APIs", "Databases",
 )
+
+
+class ApiServiceAdapter(PlatformAdapter):
+    """Standard-library HTTP JSON service. Packaged as a zipapp and exercised over real HTTP."""
+
+    name = "api-service"
+    marker_files = ("api_service.toml",)
+
+    def profile(self, project: Path) -> ProjectProfile:
+        return ProjectProfile(
+            platform="HTTP JSON API service", language="Python 3", framework="none (http.server)",
+            build_system="zipapp (single-file .pyz)", install_method="none: standard library only",
+            launch_method="python3 dist/api.pyz --port N (smoke test starts and stops it)",
+            test_method="unittest (handlers) + tests/smoke_api.py over HTTP",
+            docs=("https://docs.python.org/3/library/http.server.html",),
+            limitations=("Only the standard library is used. No TLS, auth, or production server is configured.",),
+        )
+
+    def tools(self) -> tuple[ToolRequirement, ...]:
+        return (ToolRequirement("python3", ("python3", "--version"), "run and package", "3.9",
+                                "Install Python 3.9 or newer."),)
+
+    def commands(self) -> tuple[CommandSpec, ...]:
+        return (
+            CommandSpec("build", ("compilation",), ("python3", "-m", "py_compile", "service/api_service.py"),
+                        "byte-compile the service"),
+            CommandSpec("build", ("artifact",), ("python3", "-m", "zipapp", "service", "-o", "dist/api.pyz",
+                                                 "-m", "api_service:main"), "package the service"),
+            CommandSpec("launch", ("launched", "features_loaded"),
+                        ("python3", "tests/smoke_api.py", "--app", "dist/api.pyz"),
+                        "start the packaged service and check /health and /items over HTTP",
+                        expect="FEATURES OK", timeout_s=60),
+            CommandSpec("test", ("integration_tests",),
+                        ("python3", "tests/smoke_api.py", "--app", "dist/api.pyz", "--full"),
+                        "create, list, validation and not-found over HTTP",
+                        expect="INTEGRATION OK", timeout_s=60),
+            CommandSpec("test", ("unit_tests",), ("python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."),
+                        "handler validation unit tests"),
+        )
+
+    def not_applicable(self) -> frozenset[str]:
+        return frozenset({"dependencies_configured", "end_to_end_tests", "regression_tests", "compatibility"})
+
+
+class SqliteDatabaseAdapter(PlatformAdapter):
+    """SQLite database project: migrations build the database file, then schema and unit checks run."""
+
+    name = "sqlite-database"
+    marker_files = ("migrations",)
+
+    def profile(self, project: Path) -> ProjectProfile:
+        return ProjectProfile(
+            platform="SQLite database project", language="SQL + Python 3", framework="none (sqlite3 module)",
+            build_system="scripts/migrate.py applies migrations/*.sql in order",
+            install_method="none: standard library only",
+            launch_method="not applicable: a database is opened by the application, so the schema check is used",
+            test_method="unittest against migrated temporary databases",
+            docs=("https://www.sqlite.org/lang.html", "https://docs.python.org/3/library/sqlite3.html"),
+            limitations=("Migrations are applied in filename order and are not reversible.",
+                         "Only a schema-table check is run against the built database."),
+        )
+
+    def tools(self) -> tuple[ToolRequirement, ...]:
+        return (ToolRequirement("python3", ("python3", "--version"), "run migrations and tests", "3.9",
+                                "Install Python 3.9 or newer."),)
+
+    def commands(self) -> tuple[CommandSpec, ...]:
+        return (
+            CommandSpec("build", ("compilation",), ("python3", "-m", "py_compile", "scripts/migrate.py",
+                                                    "scripts/check_schema.py"), "byte-compile the scripts"),
+            CommandSpec("build", ("artifact",), ("python3", "scripts/migrate.py", "build/app.db"),
+                        "create the database file from migrations"),
+            CommandSpec("launch", ("features_loaded",), ("python3", "scripts/check_schema.py", "build/app.db"),
+                        "verify the required tables exist in the built database", expect="SCHEMA OK"),
+            CommandSpec("test", ("unit_tests",), ("python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."),
+                        "constraint and query tests on migrated databases"),
+        )
+
+    def not_applicable(self) -> frozenset[str]:
+        return frozenset({"dependencies_configured", "launched", "integration_tests",
+                          "end_to_end_tests", "regression_tests", "compatibility"})

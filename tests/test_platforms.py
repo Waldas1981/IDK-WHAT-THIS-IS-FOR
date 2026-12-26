@@ -38,7 +38,8 @@ class _Custom(PlatformAdapter):
 class DetectionTests(unittest.TestCase):
     def test_each_fixture_maps_to_its_adapter(self):
         expected = {"py_ok": "python-application", "py_bad": "python-application", "node_ok": "node-javascript",
-                    "c_ok": "c-native", "mc_fabric": "minecraft-java-mod"}
+                    "c_ok": "c-native", "mc_fabric": "minecraft-java-mod", "api_ok": "api-service",
+                    "db_ok": "sqlite-database"}
         for name, adapter_name in expected.items():
             self.assertEqual(detect(FIXTURES / name).name, adapter_name, name)
 
@@ -62,11 +63,13 @@ class ToolCheckTests(unittest.TestCase):
 
 
 class PipelinePassTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
     def _run(self, name):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
         adapter = detect(FIXTURES / name)
-        return run_pipeline(adapter, FIXTURES / name, Path(tmp.name) / "work"), Path(tmp.name) / "work"
+        return run_pipeline(adapter, FIXTURES / name, Path(self.tmp.name) / "work"), Path(self.tmp.name) / "work"
 
     def test_python_app_builds_launches_and_passes_unit_tests(self):
         report, work = self._run("py_ok")
@@ -90,6 +93,35 @@ class PipelinePassTests(unittest.TestCase):
         self.assertTrue(report.applicable_verified)
         self.assertEqual(report.categories["dependencies_configured"], "done")
         self.assertEqual(report.categories["unit_tests"], "done")
+
+    def test_api_service_is_launched_and_exercised_over_http(self):
+        report, work = self._run("api_ok")
+        self.assertTrue((work / "dist" / "api.pyz").is_file())
+        for key in ("compilation", "artifact", "launched", "features_loaded", "integration_tests", "unit_tests"):
+            self.assertEqual(report.categories[key], "done", key)
+        self.assertTrue(report.applicable_verified)
+
+    def test_planted_api_bug_is_caught_by_the_integration_stage(self):
+        import shutil
+        src = Path(self.tmp.name) / "api_bug"
+        shutil.copytree(FIXTURES / "api_ok", src)
+        target = src / "service" / "api_service.py"
+        text = target.read_text(encoding="utf-8")
+        broken = text.replace("if not isinstance(name, str) or not name.strip():", "if False:")
+        self.assertNotEqual(text, broken, "planted bug must change the source")
+        target.write_text(broken, encoding="utf-8")
+        report = run_pipeline(detect(src), src, Path(self.tmp.name) / "work_bug")
+        self.assertEqual(report.categories["launched"], "done")
+        self.assertEqual(report.categories["integration_tests"], "failed")
+        self.assertFalse(report.applicable_verified)
+
+    def test_sqlite_database_builds_and_passes(self):
+        report, work = self._run("db_ok")
+        self.assertTrue((work / "build" / "app.db").is_file())
+        self.assertEqual(report.categories["features_loaded"], "done")
+        self.assertEqual(report.categories["unit_tests"], "done")
+        self.assertEqual(report.categories["launched"], "not_applicable")
+        self.assertTrue(report.applicable_verified)
 
     def test_c_program_builds_with_make_and_passes_tests(self):
         report, work = self._run("c_ok")

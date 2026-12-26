@@ -76,6 +76,21 @@ class SandboxExecTests(unittest.TestCase):
         self.assertIn("BLOCKED", r.stdout)
         self.assertNotIn("CONNECTED", r.stdout)
 
+    def test_network_off_keeps_loopback_for_local_services(self):
+        if not network_namespace_available():
+            self.skipTest("unprivileged network namespaces unavailable on this host")
+        script = (
+            "import socket\n"
+            "srv = socket.socket(); srv.bind(('127.0.0.1', 0)); srv.listen(1)\n"
+            "port = srv.getsockname()[1]\n"
+            "cli = socket.create_connection(('127.0.0.1', port), timeout=3)\n"
+            "print('LOOPBACK OK')\n"
+        )
+        (self.project / "loop.py").write_text(script, encoding="utf-8")
+        r = run_in_copy(self.project, ["python3", "loop.py"], network="off")
+        self.assertEqual(r.status, "ok", r.stderr)
+        self.assertIn("LOOPBACK OK", r.stdout)
+
     def test_network_off_fails_closed_when_unavailable(self):
         from unittest import mock
         import labsandbox.sandbox_exec as se

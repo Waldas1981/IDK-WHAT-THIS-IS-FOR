@@ -6,14 +6,17 @@ from pathlib import Path
 
 from labsandbox.platforms.adapters import (
     CAdapter, MinecraftJavaModAdapter, NodeAdapter, PythonApplicationAdapter,
+    ApiServiceAdapter, SqliteDatabaseAdapter,
 )
 from labsandbox.platforms.adapters import PLANNED_PLATFORMS
 from labsandbox.platforms.base import PlatformAdapter
 
 __all__ = ["ADAPTERS", "PLANNED_PLATFORMS", "PlatformAdapter", "by_name", "detect"]
 
+# Order matters: more specific markers first (an API project may also contain pyproject.toml).
 ADAPTERS: tuple[PlatformAdapter, ...] = (
-    PythonApplicationAdapter(), NodeAdapter(), CAdapter(), MinecraftJavaModAdapter(),
+    ApiServiceAdapter(), SqliteDatabaseAdapter(), PythonApplicationAdapter(), NodeAdapter(), CAdapter(),
+    MinecraftJavaModAdapter(),
 )
 
 
