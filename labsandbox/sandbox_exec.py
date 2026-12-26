@@ -4,8 +4,12 @@ Runs an arbitrary argv in a throwaway copy of a project directory, so the comman
 cannot modify the original tree. Limits: wall-clock timeout (the process is killed),
 address-space cap (POSIX), and bounded captured output.
 
-Not isolated: network access and filesystem access outside the copy. Those need an
-OS-level sandbox (namespaces, containers) that this module does not provide.
+Network: network="off" runs the command in a new user + network namespace
+(`unshare -rn`), so it has no external connectivity. This needs unprivileged user
+namespaces. If the probe fails, the command is NOT run (fail closed).
+
+Not isolated: filesystem access outside the copy (reads of other files are possible).
+That needs a container or a mount namespace, which this module does not provide.
 """
 
 from __future__ import annotations
@@ -51,11 +55,25 @@ def _snapshot(root: Path) -> dict[str, float]:
     return {str(p.relative_to(root)): p.stat().st_mtime for p in root.rglob("*") if p.is_file()}
 
 
+NETWORK_MODES = ("on", "off")
+
+
+def network_namespace_available() -> bool:
+    """True if this host can create an unprivileged network namespace."""
+    if shutil.which("unshare") is None:
+        return False
+    probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True, check=False)
+    return probe.returncode == 0
+
+
 def run_in_copy(project: Path, argv: list[str], *, timeout_s: float = 60.0,
-                memory_mb: int = DEFAULT_MEMORY_MB, env: dict[str, str] | None = None) -> CommandResult:
+                memory_mb: int = DEFAULT_MEMORY_MB, env: dict[str, str] | None = None,
+                network: str = "on") -> CommandResult:
     """Copy `project` to a temporary directory and run `argv` there."""
     if not argv:
         raise ValueError("argv must not be empty")
+    if network not in NETWORK_MODES:
+        raise ValueError(f"network must be one of {NETWORK_MODES}")
     project = Path(project).resolve()
     if not project.is_dir():
         raise FileNotFoundError(f"project directory not found: {project}")
@@ -63,6 +81,12 @@ def run_in_copy(project: Path, argv: list[str], *, timeout_s: float = 60.0,
         work = Path(tmp) / "work"
         shutil.copytree(project, work, symlinks=True, ignore=shutil.ignore_patterns(
             ".git", "node_modules", "__pycache__", ".labsandbox", "reports"))
+        if network == "off":
+            if not network_namespace_available():
+                return CommandResult(tuple(argv), "error", None, "",
+                                     "network=off requested but unprivileged network namespaces are unavailable; "
+                                     "command not run", 0.0, ())
+            argv = ["unshare", "-rn", *argv]  # exec replaces unshare, so the timeout kills the command itself
         before = _snapshot(work)
         started = time.perf_counter()
         try:
