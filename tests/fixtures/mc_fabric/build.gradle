@@ -1,0 +1,4 @@
+// Fixture only: a minimal marker for detection. Not a buildable Fabric project.
+plugins { id 'java' }
+group = 'example.demo'
+version = '0.1.0'

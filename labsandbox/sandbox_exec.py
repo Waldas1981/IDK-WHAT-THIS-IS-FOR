@@ -66,39 +66,63 @@ def network_namespace_available() -> bool:
     return probe.returncode == 0
 
 
-def run_in_copy(project: Path, argv: list[str], *, timeout_s: float = 60.0,
-                memory_mb: int = DEFAULT_MEMORY_MB, env: dict[str, str] | None = None,
-                network: str = "on") -> CommandResult:
-    """Copy `project` to a temporary directory and run `argv` there."""
-    if not argv:
-        raise ValueError("argv must not be empty")
-    if network not in NETWORK_MODES:
-        raise ValueError(f"network must be one of {NETWORK_MODES}")
+def copy_project(project: Path, dest: Path) -> Path:
+    """Copy a project tree to `dest` (must not exist). Heavy or generated folders are skipped."""
     project = Path(project).resolve()
     if not project.is_dir():
         raise FileNotFoundError(f"project directory not found: {project}")
+    if dest.exists():
+        raise FileExistsError(f"refusing to overwrite existing {dest}")
+    shutil.copytree(project, dest, symlinks=True, ignore=shutil.ignore_patterns(
+        ".git", "node_modules", "__pycache__", ".labsandbox", "reports"))
+    return dest
+
+
+def _check_network(network: str) -> None:
+    if network not in NETWORK_MODES:
+        raise ValueError(f"network must be one of {NETWORK_MODES}")
+
+
+def run_in_dir(work: Path, argv: list[str], *, timeout_s: float = 60.0,
+               memory_mb: int = DEFAULT_MEMORY_MB, env: dict[str, str] | None = None,
+               network: str = "on") -> CommandResult:
+    """Run `argv` inside `work` in place. Changes persist; files changed are reported."""
+    if not argv:
+        raise ValueError("argv must not be empty")
+    _check_network(network)
+    work = Path(work).resolve()
+    if not work.is_dir():
+        raise FileNotFoundError(f"work directory not found: {work}")
+    if network == "off":
+        if not network_namespace_available():
+            return CommandResult(tuple(argv), "error", None, "",
+                                 "network=off requested but unprivileged network namespaces are unavailable; "
+                                 "command not run", 0.0, ())
+        argv = ["unshare", "-rn", *argv]  # exec replaces unshare, so the timeout kills the command itself
+    before = _snapshot(work)
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(argv, cwd=str(work), capture_output=True, text=True,
+                              timeout=timeout_s, env=env, preexec_fn=_limits(memory_mb), check=False)
+    except subprocess.TimeoutExpired as exc:
+        return CommandResult(tuple(argv), "timeout", None, _clip(exc.stdout or ""), _clip(exc.stderr or ""),
+                             time.perf_counter() - started, ())
+    except OSError as exc:
+        return CommandResult(tuple(argv), "error", None, "", str(exc), time.perf_counter() - started, ())
+    after = _snapshot(work)
+    changed = tuple(sorted(p for p in after if before.get(p) != after[p]) + sorted(set(before) - set(after)))
+    status = "ok" if proc.returncode == 0 else "failed"
+    return CommandResult(tuple(argv), status, proc.returncode, _clip(proc.stdout), _clip(proc.stderr),
+                         time.perf_counter() - started, changed)
+
+
+def run_in_copy(project: Path, argv: list[str], *, timeout_s: float = 60.0,
+                memory_mb: int = DEFAULT_MEMORY_MB, env: dict[str, str] | None = None,
+                network: str = "on") -> CommandResult:
+    """Copy `project` to a temporary directory and run `argv` there. The copy is discarded."""
+    if not argv:
+        raise ValueError("argv must not be empty")
+    _check_network(network)
     with tempfile.TemporaryDirectory(prefix="labsandbox-") as tmp:
-        work = Path(tmp) / "work"
-        shutil.copytree(project, work, symlinks=True, ignore=shutil.ignore_patterns(
-            ".git", "node_modules", "__pycache__", ".labsandbox", "reports"))
-        if network == "off":
-            if not network_namespace_available():
-                return CommandResult(tuple(argv), "error", None, "",
-                                     "network=off requested but unprivileged network namespaces are unavailable; "
-                                     "command not run", 0.0, ())
-            argv = ["unshare", "-rn", *argv]  # exec replaces unshare, so the timeout kills the command itself
-        before = _snapshot(work)
-        started = time.perf_counter()
-        try:
-            proc = subprocess.run(argv, cwd=str(work), capture_output=True, text=True,
-                                  timeout=timeout_s, env=env, preexec_fn=_limits(memory_mb), check=False)
-        except subprocess.TimeoutExpired as exc:
-            return CommandResult(tuple(argv), "timeout", None, _clip(exc.stdout or ""), _clip(exc.stderr or ""),
-                                 time.perf_counter() - started, ())
-        except OSError as exc:
-            return CommandResult(tuple(argv), "error", None, "", str(exc), time.perf_counter() - started, ())
-        after = _snapshot(work)
-        changed = tuple(sorted(p for p in after if before.get(p) != after[p]) + sorted(set(before) - set(after)))
-        status = "ok" if proc.returncode == 0 else "failed"
-        return CommandResult(tuple(argv), status, proc.returncode, _clip(proc.stdout), _clip(proc.stderr),
-                             time.perf_counter() - started, changed)
+        work = copy_project(Path(project), Path(tmp) / "work")
+        return run_in_dir(work, argv, timeout_s=timeout_s, memory_mb=memory_mb, env=env, network=network)

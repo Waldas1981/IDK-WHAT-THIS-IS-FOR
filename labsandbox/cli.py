@@ -12,6 +12,8 @@ from labsandbox.debugger import ReplayError, compare_with_passing, replay
 from labsandbox.health import check_health
 from labsandbox.mutation import run_mutation_testing
 from labsandbox.perf import load_baseline, medians_from_results, save_baseline, compare, system_snapshot
+from labsandbox.pipeline import run_pipeline
+from labsandbox.platforms import ADAPTERS, PLANNED_PLATFORMS, by_name, detect
 from labsandbox.repair import repair_mutant
 from labsandbox.report import dashboard_html, markdown_report
 from labsandbox.store import Store
@@ -276,6 +278,52 @@ def cmd_cycle(args) -> int:
     return 1 if (failures or mutation_code or repair_code) else 0
 
 
+def cmd_platforms(args) -> int:
+    print("Supported platform adapters:")
+    for adapter in ADAPTERS:
+        print(f"  {adapter.name:22} markers: {', '.join(adapter.marker_files)}")
+    print("Planned, NOT supported (no adapter; nothing is claimed for these):")
+    print("  " + ", ".join(PLANNED_PLATFORMS))
+    return 0
+
+
+def cmd_pipeline(args) -> int:
+    import time
+    project = Path(args.project_dir).resolve()
+    if not project.is_dir():
+        print(f"not a directory: {project}")
+        return 2
+    try:
+        adapter = by_name(args.platform) if args.platform else detect(project)
+    except KeyError as exc:
+        print(exc.args[0])
+        return 2
+    if adapter is None:
+        print("unsupported project: no platform adapter matches its marker files.")
+        print("Run `labsandbox platforms` for the list. Nothing was built or tested.")
+        return 2
+    work_root = REPO_ROOT / ".labsandbox" / "pipeline"
+    work = work_root / f"{project.name}-{time.strftime('%Y%m%dT%H%M%S')}"
+    work.parent.mkdir(parents=True, exist_ok=True)
+    report = run_pipeline(adapter, project, work)
+    print(f"platform: {report.platform}   project: {report.project}")
+    for tool in report.tools:
+        mark = "ok" if tool.ok else "MISSING/OLD"
+        print(f"  tool {tool.name:8} {mark:12} {tool.version or ''} {tool.detail}".rstrip())
+    for run in report.runs:
+        print(f"  [{run.stage:7}] {run.status:8} {' '.join(run.argv)}" + (f"  ({run.note})" if run.note else ""))
+    print("completion (section 22.8):")
+    for key, status in report.categories.items():
+        print(f"  {key:26} {status}")
+    for note in report.notes:
+        print(f"  note: {note}")
+    report_path = work.with_suffix(".report.json")
+    report_path.write_text(report.to_json(), encoding="utf-8")
+    print(f"full report: {report_path.relative_to(REPO_ROOT)}")
+    print("applicable categories verified: " + ("YES" if report.applicable_verified else "NO"))
+    return 0 if report.applicable_verified else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="labsandbox", description="Autonomous testing laboratory.")
     parser.add_argument("--version", action="version", version=__version__)
@@ -312,6 +360,11 @@ def build_parser() -> argparse.ArgumentParser:
     db.add_argument("--out")
     db.set_defaults(func=cmd_dashboard)
     sub.add_parser("cycle", help="full autonomous cycle").set_defaults(func=cmd_cycle)
+    sub.add_parser("platforms", help="list platform adapters and planned platforms").set_defaults(func=cmd_platforms)
+    pl = sub.add_parser("pipeline", help="build, launch and test a project with its platform adapter")
+    pl.add_argument("project_dir", help="project directory")
+    pl.add_argument("--platform", help="adapter name (default: detect from marker files)")
+    pl.set_defaults(func=cmd_pipeline)
     return parser
 
 

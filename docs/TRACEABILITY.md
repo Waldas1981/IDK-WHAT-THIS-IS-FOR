@@ -44,3 +44,21 @@ test. It is not a coding agent. Most rows below are therefore NOT STARTED.
 | 24 | Implementation rules | PARTIAL | No fabricated results in the lab; tests exist for the lab's own behaviour | Unit suite | Several rules apply only to a product that does not exist yet. |
 | 25 | Stages 1–8 (audit → final audit) | IN PROGRESS | Stage 1 audit: this document. Stage 3 core: sandbox subprocess and repair search only. | — | Stages 3–8 are largely not started. |
 | 26 | Final acceptance criteria | NOT MET | — | — | See the rows above. |
+
+## Part 22: universal software creation, building, execution and testing
+
+Evidence for "VERIFIED" rows comes from `tests/test_platforms.py` (13 tests on real fixture projects) and from `python3 -m labsandbox pipeline <dir>` runs.
+
+| § | Requirement | Status | Implementation | Verification | Limitations |
+|---|---|---|---|---|---|
+| 22.1 | Project capability detection and profile | IMPLEMENTED | `labsandbox/platforms/adapters.py` (`ProjectProfile`), `detect()` | `DetectionTests`: each fixture maps to its adapter; unknown project is unsupported | Detection uses marker files only. Version and framework detection is per adapter, not general. |
+| 22.2 | Modular adapter architecture | IMPLEMENTED | `labsandbox/platforms/base.py` (contract), `adapters.py` (4 adapters) | Adapters run through the same pipeline | Adapters: Python application, Node/JavaScript, native C, Minecraft Java mod (build only). All other listed platforms are NOT STARTED, see below. |
+| 22.3 | Pipeline: environment, copy, install, build, launch, test | VERIFIED for Python, Node and C; PARTIAL for Minecraft | `labsandbox/pipeline.py`, `labsandbox/sandbox_exec.py` | `PipelinePassTests`, `PipelineHonestyTests`; CLI runs | Minecraft: tools missing here, so only the blocked path ran. Stage 4 (launch) and Stage 5 (feature discovery) are limited to the commands each adapter declares. |
+| 22.3 | Fix errors and rebuild automatically | NOT STARTED | — | — | The pipeline reports failures; it does not diagnose or edit code. |
+| 22.4 A–C | Minecraft environment identification and Gradle build | PARTIAL | `MinecraftJavaModAdapter` | Blocked path tested with tools mocked missing (`test_missing_tools_block_everything_and_claim_nothing`) | Java, javac and Gradle are not installed in this sandbox, and Maven and mod-loader repositories are unreachable, so no mod was built. Loader-specific setup is NOT implemented. Official docs (Fabric, NeoForge, Forge) are listed in the profile but were NOT fetched or verified in this session. |
+| 22.4 D–I | Minecraft client/server launch, gameplay tests, virtual player, test worlds, crash detection | NOT STARTED | — | — | Needs a Java runtime, a loader test harness, and a headless or graphical client. None is available here. |
+| 22.5 | Unity, Unreal, Godot, websites, desktop, mobile testing | NOT STARTED | — | — | Listed in `PLANNED_PLATFORMS`. Not claimed. |
+| 22.6 | Feature-to-test mapping | PARTIAL | Each `CommandSpec` declares the completion categories it proves | Pipeline tests | No per-feature mapping for user projects yet. |
+| 22.7 | Missing tools: install and configure | NOT STARTED | Pipeline reports missing tools with install hints | `test_missing_tool_is_not_present` | The pipeline does not install tools. Installing needs network access to each tool's distribution host. |
+| 22.8 | Twelve separate completion categories | IMPLEMENTED | `CATEGORIES` in `base.py`; derived by `run_pipeline` | Pipeline tests; acceptance is never auto-set | "Fully verified" also needs user-defined acceptance criteria. |
+| 22.9 | Capability expansion via research | NOT STARTED beyond the Minecraft profile | — | — | Each new platform needs its own research, adapter and demo project. |
